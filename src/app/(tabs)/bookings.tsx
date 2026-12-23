@@ -1,14 +1,18 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { ActivityIndicator, FlatList, Image, Platform, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, FlatList, Image, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { api, ApiRequestError, formatMoney, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { formatDay, isoDay } from '@/lib/dates';
-import type { Booking, Payment } from '@/lib/types';
+import type { Booking, Payment, Reservation } from '@/lib/types';
 import { colors } from '@/lib/theme';
 import { useBrand, useSettings } from '@/lib/settings';
-import { useMyBookings } from '@/lib/queries';
+import { useMyBookings, useMyReservations } from '@/lib/queries';
 import { Button, confirmAction, notify, startCheckout, StatusPill } from '@/components/ui';
+import { ReservationCard } from '@/components/ReservationCard';
+
+const LIVE_RESERVATION = ['SEATED', 'PENDING_PAYMENT', 'REQUESTED', 'CONFIRMED'];
 
 const ORDER = ['CHECKED_IN', 'PENDING', 'CONFIRMED', 'CHECKED_OUT', 'CANCELLED'];
 
@@ -82,7 +86,13 @@ function BookingCard({ b }: { b: Booking }) {
 export default function BookingsScreen() {
   const { user, isLoading: authLoading } = useAuth();
   const brand = useBrand();
+  const { branches } = useSettings();
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [pick, setPick] = useState<'stays' | 'lounge' | null>(null);
+  const view = pick ?? (params.tab === 'lounge' ? 'lounge' : 'stays');
   const { data, isLoading, refetch, isRefetching } = useMyBookings();
+  const reservations = useMyReservations();
+  const showLounge = (reservations.data?.length ?? 0) > 0 || branches.some((b) => b.hasLounge);
 
   if (authLoading || (user && isLoading)) return <View style={s.center}><ActivityIndicator size="large" color={brand.primary} /></View>;
   if (!user) {
@@ -95,9 +105,47 @@ export default function BookingsScreen() {
   }
 
   const sorted = [...(data ?? [])].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.checkIn.localeCompare(b.checkIn));
+  const rank = (r: Reservation) => (LIVE_RESERVATION.includes(r.status) ? 0 : 1);
+  const lounge = [...(reservations.data ?? [])].sort(
+    (a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.startsAt.localeCompare(b.startsAt) : b.startsAt.localeCompare(a.startsAt)),
+  );
+
+  const segment = showLounge ? (
+    <View style={s.segment} accessibilityRole="tablist">
+      {(['stays', 'lounge'] as const).map((v) => (
+        <Pressable key={v} onPress={() => setPick(v)} style={[s.segBtn, view === v && { backgroundColor: colors.card }]} accessibilityRole="tab" accessibilityState={{ selected: view === v }}>
+          <Text style={[s.segText, view === v && { color: colors.text }]}>{v === 'stays' ? 'Stays' : 'Lounge'}</Text>
+        </Pressable>
+      ))}
+    </View>
+  ) : undefined;
+
+  if (showLounge && view === 'lounge') {
+    return (
+      <FlatList
+        data={lounge}
+        keyExtractor={(r) => r.id}
+        contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
+        refreshControl={<RefreshControl refreshing={reservations.isRefetching} onRefresh={() => void reservations.refetch()} />}
+        ListHeaderComponent={segment}
+        ListEmptyComponent={
+          reservations.isLoading ? (
+            <ActivityIndicator color={brand.primary} />
+          ) : (
+            <View style={[s.center, { gap: 12 }]}>
+              <Text style={s.muted}>No lounge reservations yet.</Text>
+              <Button title="Reserve a table" onPress={() => router.navigate('/lounge')} variant="outline" />
+            </View>
+          )
+        }
+        renderItem={({ item }) => <ReservationCard r={item} />}
+      />
+    );
+  }
 
   return (
     <FlatList
+      ListHeaderComponent={segment}
       data={sorted}
       keyExtractor={(b) => b.id}
       contentContainerStyle={{ padding: 16, gap: 12, flexGrow: 1 }}
@@ -127,4 +175,7 @@ const s = StyleSheet.create({
   billTotal: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 },
   totalLabel: { fontSize: 15, fontWeight: '700', color: colors.text },
   total: { fontSize: 17, fontWeight: '800' },
+  segment: { flexDirection: 'row', backgroundColor: colors.border, borderRadius: 12, padding: 4 },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 9, alignItems: 'center' },
+  segText: { fontWeight: '600', color: colors.muted, fontSize: 13 },
 });

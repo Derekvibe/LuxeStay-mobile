@@ -31,6 +31,7 @@ export default function PayScreen() {
       qc.setQueryData(['payment', reference], p);
       qc.invalidateQueries({ queryKey: ['my-bookings'] });
       qc.invalidateQueries({ queryKey: ['my-orders'] });
+      qc.invalidateQueries({ queryKey: ['my-reservations'] });
     },
     onError: (e) => notify('Payment error', e instanceof ApiRequestError ? e.message : 'Please try again.'),
   });
@@ -45,12 +46,13 @@ export default function PayScreen() {
   }
   if (isLoading || !payment) return <View style={s.center}><ActivityIndicator size="large" color={brand.primary} /></View>;
 
-  const back = () => router.replace(payment.purpose === 'ORDER' ? '/dining' : '/bookings');
+  const back = () => router.replace(payment.purpose === 'ORDER' ? '/dining' : payment.purpose === 'RESERVATION' ? '/bookings?tab=lounge' : '/bookings');
+  const what = payment.purpose === 'ORDER' ? 'Food & drink order' : payment.purpose === 'RESERVATION' ? 'Lounge reservation' : 'Room booking';
 
   return (
     <View style={s.container}>
       <View style={s.card}>
-        <Text style={s.muted}>{payment.purpose === 'ORDER' ? 'Room service order' : 'Room booking'} · {settings?.name}</Text>
+        <Text style={s.muted}>{what} · {settings?.name}</Text>
         <Text style={s.amount}>{formatMoney(payment.amount, payment.currency)}</Text>
         <Text style={s.ref}>{payment.reference}</Text>
       </View>
@@ -59,7 +61,7 @@ export default function PayScreen() {
         <View style={s.result}>
           <Ionicons name="checkmark-circle" size={56} color={colors.success} />
           <Text style={s.h1}>Payment received</Text>
-          <Text style={s.mutedCenter}>{payment.purpose === 'ORDER' ? 'Your order has gone to the kitchen.' : 'Your booking is confirmed.'}</Text>
+          <Text style={s.mutedCenter}>{payment.purpose === 'ORDER' ? 'Your order has gone to the kitchen.' : payment.purpose === 'RESERVATION' ? 'Your reservation is up to date. See you soon.' : 'Your booking is confirmed.'}</Text>
           <Button title="Done" onPress={back} style={{ alignSelf: 'stretch' }} />
         </View>
       )}

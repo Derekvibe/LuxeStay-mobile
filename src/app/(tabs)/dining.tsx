@@ -7,7 +7,7 @@ import { colors } from '@/lib/theme';
 import { useBrand, useSettings } from '@/lib/settings';
 import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
-import { useCurrentStay, useMenu, useMyOrders } from '@/lib/queries';
+import { useMenu, useMyOrders, useOrderTargets } from '@/lib/queries';
 import { Button, confirmAction, notify, startCheckout, StatusPill } from '@/components/ui';
 
 const STEPS = ['RECEIVED', 'PREPARING', 'READY', 'ON_THE_WAY', 'DELIVERED'];
@@ -38,7 +38,7 @@ function OrderRow({ o }: { o: Order }) {
           {STEPS.map((st, i) => <View key={st} style={[s.step, { backgroundColor: i <= step ? brand.primary : colors.border }]} />)}
         </View>
       )}
-      <Text style={s.small}>{formatMoney(o.total, o.currency)} · {o.paymentMethod === 'ROOM_CHARGE' ? 'Charged to room' : 'Online'} · {o.reference}</Text>
+      <Text style={s.small}>{formatMoney(o.total, o.currency)} · {o.paymentMethod === 'ROOM_CHARGE' ? 'Charged to room' : o.paymentMethod === 'TABLE_BILL' ? 'On your table bill' : 'Online'} · {o.reference}</Text>
       {(o.status === 'PENDING_PAYMENT' || o.status === 'RECEIVED') && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {o.status === 'PENDING_PAYMENT' && <Button title="Pay now" onPress={() => pay.mutate()} loading={pay.isPending} style={{ flex: 1, minHeight: 40 }} />}
@@ -54,11 +54,15 @@ export default function DiningScreen() {
   const { settings, branch } = useSettings();
   const { user } = useAuth();
   const menu = useMenu(branch?.slug);
-  const { stay } = useCurrentStay();
+  const targets = useOrderTargets();
+  const target = targets[0] ?? null;
   const orders = useMyOrders();
   const { add, lines, count, subtotal } = useCart();
-  const canOrder = !!settings?.roomServiceEnabled && !!stay;
-  const live = (orders.data ?? []).filter((o) => o.bookingId === stay?.id || !['DELIVERED', 'CANCELLED'].includes(o.status));
+  const canOrder = !!target;
+  const here = new Set(targets.map((t) => (t.kind === 'TABLE' ? t.reservation.id : t.booking.id)));
+  const live = (orders.data ?? []).filter(
+    (o) => here.has(o.bookingId ?? '') || here.has(o.reservationId ?? '') || !['DELIVERED', 'CANCELLED'].includes(o.status),
+  );
 
   if (menu.isLoading) return <View style={s.center}><ActivityIndicator size="large" color={brand.primary} /></View>;
 
@@ -74,11 +78,11 @@ export default function DiningScreen() {
         refreshControl={<RefreshControl refreshing={menu.isRefetching} onRefresh={() => { void menu.refetch(); void orders.refetch(); }} />}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 6 }}>
-            {settings?.roomServiceEnabled && (
+            {(settings?.roomServiceEnabled || canOrder) && (
               <View style={[s.banner, canOrder && { borderColor: brand.primary }]}>
                 <Text style={s.bannerText}>
-                  {canOrder
-                    ? `Ordering to room ${stay?.roomNumber ?? '—'}`
+                  {target
+                    ? `Ordering to ${target.label}${targets.length > 1 ? ' (change it in your order)' : ''}`
                     : user
                       ? 'Room service opens once you’ve checked in.'
                       : 'Staying with us? Sign in after check-in to order to your room.'}

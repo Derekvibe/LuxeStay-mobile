@@ -52,6 +52,7 @@ function merge(brand: BrandSettings, branch: Branch | null): HotelSettings {
     currency: branch?.currency ?? 'NGN',
     phone: branch?.phone ?? null,
     address: branch?.address ?? null,
+    location: branch?.location ?? null,
     checkInTime: branch?.checkInTime ?? '14:00',
     checkOutTime: branch?.checkOutTime ?? '11:00',
     cancellationPolicy: branch?.cancellationPolicy ?? '',

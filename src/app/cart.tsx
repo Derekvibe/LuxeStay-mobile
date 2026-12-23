@@ -7,49 +7,69 @@ import type { Order, Payment } from '@/lib/types';
 import { colors } from '@/lib/theme';
 import { useBrand, useSettings } from '@/lib/settings';
 import { useCart } from '@/lib/cart';
-import { useCurrentStay } from '@/lib/queries';
+import { useOrderTargets } from '@/lib/queries';
 import { Button, notify, startCheckout, Stepper } from '@/components/ui';
 
 export default function CartScreen() {
   const brand = useBrand();
   const { settings } = useSettings();
-  const { stay } = useCurrentStay();
+  const targets = useOrderTargets();
+  const [kind, setKind] = useState<'TABLE' | 'ROOM' | null>(null);
+  const target = targets.find((t) => t.kind === kind) ?? targets[0] ?? null;
   const { lines, subtotal, setQuantity, clear } = useCart();
   const qc = useQueryClient();
   const [notes, setNotes] = useState('');
-  const [method, setMethod] = useState<'ROOM_CHARGE' | 'ONLINE'>('ROOM_CHARGE');
+  const [online, setOnline] = useState(false);
+  const method = online ? 'ONLINE' : target?.kind === 'TABLE' ? 'TABLE_BILL' : 'ROOM_CHARGE';
 
   const place = useMutation({
     mutationFn: () =>
       api<{ order: Order; payment: Payment | null }>(
         '/api/orders',
-        post({ bookingId: stay!.id, items: lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })), notes: notes.trim() || undefined, paymentMethod: method }),
+        post({
+          ...(target!.kind === 'TABLE' ? { reservationId: target!.reservation.id } : { bookingId: target!.booking.id }),
+          items: lines.map((l) => ({ menuItemId: l.item.id, quantity: l.quantity })), notes: notes.trim() || undefined, paymentMethod: method }),
       ),
     onSuccess: ({ order, payment }) => {
       clear();
       qc.invalidateQueries({ queryKey: ['my-orders'] });
       qc.invalidateQueries({ queryKey: ['my-bookings'] });
+      qc.invalidateQueries({ queryKey: ['my-reservations'] });
       router.back();
       if (payment) void startCheckout(payment);
-      else notify('Order placed', `${order.reference} is on its way to the kitchen.`);
+      else notify('Order placed', `${order.reference} has gone to the kitchen.`);
     },
     onError: (e) => notify('Could not place order', e instanceof ApiRequestError ? e.message : 'Please try again.'),
   });
 
-  if (!stay || !lines.length) {
+  if (!target || !lines.length) {
     return (
       <View style={s.center}>
-        <Text style={s.muted}>{stay ? 'Your order is empty.' : 'Room service is available once you’ve checked in.'}</Text>
+        <Text style={s.muted}>{target ? 'Your order is empty.' : 'You can order once the host seats you in the lounge, or once you’ve checked in to your room.'}</Text>
         <Button title="Back to menu" variant="outline" onPress={() => router.back()} />
       </View>
     );
   }
 
-  const options: ['ROOM_CHARGE' | 'ONLINE', string][] = [['ROOM_CHARGE', 'Charge to my room'], ...(settings?.payments.online ? [['ONLINE', 'Pay now online'] as ['ONLINE', string]] : [])];
+  const options: [boolean, string][] = [
+    [false, target.kind === 'TABLE' ? 'Add to my table bill' : 'Charge to my room'],
+    ...(settings?.payments.online ? [[true, 'Pay now online'] as [boolean, string]] : []),
+  ];
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }} keyboardShouldPersistTaps="handled">
-      <Text style={s.muted}>Delivering to room {stay.roomNumber ?? '—'}</Text>
+      {targets.length > 1 ? (
+        <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+          <Text style={s.name}>Bring it to</Text>
+          {targets.map((t) => (
+            <Pressable key={t.kind} accessibilityRole="radio" accessibilityState={{ checked: target.kind === t.kind }} onPress={() => setKind(t.kind)} style={[s.option, target.kind === t.kind && { borderColor: brand.primary, borderWidth: 2 }]}>
+              <Text style={s.name}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Text style={s.muted}>Bringing it to {target.label}</Text>
+      )}
       {lines.map((l) => (
         <View key={l.item.id} style={{ gap: 6 }}>
           <View style={s.row}><Text style={s.name}>{l.item.name}</Text><Text style={s.name}>{formatMoney(l.item.price * l.quantity)}</Text></View>
@@ -59,13 +79,13 @@ export default function CartScreen() {
       <TextInput style={s.input} placeholder="Notes for the kitchen (allergies, cutlery…)" placeholderTextColor={colors.muted} value={notes} onChangeText={setNotes} maxLength={300} multiline />
       <View style={{ gap: 8 }} accessibilityRole="radiogroup">
         {options.map(([value, label]) => (
-          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: method === value }} onPress={() => setMethod(value)} style={[s.option, method === value && { borderColor: brand.primary, borderWidth: 2 }]}>
+          <Pressable key={String(value)} accessibilityRole="radio" accessibilityState={{ checked: online === value }} onPress={() => setOnline(value)} style={[s.option, online === value && { borderColor: brand.primary, borderWidth: 2 }]}>
             <Text style={s.name}>{label}</Text>
           </Pressable>
         ))}
       </View>
       <View style={[s.row, s.total]}><Text style={s.totalText}>Total</Text><Text style={s.totalText}>{formatMoney(subtotal)}</Text></View>
-      <Button title={method === 'ONLINE' ? 'Continue to payment' : 'Place order'} onPress={() => place.mutate()} loading={place.isPending} />
+      <Button title={online ? 'Continue to payment' : 'Place order'} onPress={() => place.mutate()} loading={place.isPending} />
     </ScrollView>
   );
 }
