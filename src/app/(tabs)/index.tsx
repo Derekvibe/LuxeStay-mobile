@@ -8,6 +8,7 @@ import { useBrand, useSettings } from '@/lib/settings';
 import { useCurrentStay } from '@/lib/queries';
 import { Button } from '@/components/ui';
 import { LocationChips } from '@/components/LocationChips';
+import { fullWidth } from '@/lib/images';
 
 function Hero() {
   const { settings } = useSettings();
@@ -24,7 +25,7 @@ function Hero() {
     <View style={{ gap: 16, marginBottom: 8 }}>
       <LocationChips />
       {settings?.heroImageUrl ? (
-        <ImageBackground source={{ uri: settings.heroImageUrl }} style={s.hero} imageStyle={{ borderRadius: 20 }} accessibilityIgnoresInvertColors>
+        <ImageBackground source={{ uri: fullWidth(settings.heroImageUrl) }} style={s.hero} imageStyle={{ borderRadius: 20 }} accessibilityIgnoresInvertColors>
           {content}
         </ImageBackground>
       ) : (
@@ -75,7 +76,7 @@ export default function StayScreen() {
       renderItem={({ item }) => (
         <Link href={{ pathname: '/room/[id]', params: { id: item.slug } }} asChild>
           <Pressable style={({ pressed }) => [s.card, pressed && { opacity: 0.9 }]} accessibilityRole="button" accessibilityLabel={`${item.name}, ${formatMoney(item.pricePerNight, item.currency)} per night`}>
-            <Image source={{ uri: item.imageUrl }} style={s.image} accessibilityIgnoresInvertColors />
+            <Image source={{ uri: fullWidth(item.imageUrl) }} style={s.image} accessibilityIgnoresInvertColors />
             <View style={s.cardBody}>
               <View style={s.row}>
                 <Text style={s.title}>{item.name}</Text>

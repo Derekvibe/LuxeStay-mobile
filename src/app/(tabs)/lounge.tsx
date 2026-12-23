@@ -7,12 +7,13 @@ import { useLoungeSpaces, useMyReservations } from '@/lib/queries';
 import { largestParty, priceLine } from '@/lib/lounge';
 import { Button, Card } from '@/components/ui';
 import { LocationChips } from '@/components/LocationChips';
+import { fullWidth } from '@/lib/images';
 
 function SpaceCard({ space }: { space: LoungeSpace }) {
   const party = space.minPartySize === largestParty(space) ? `${space.minPartySize}` : `${space.minPartySize}–${largestParty(space)}`;
   return (
     <Card>
-      {space.imageUrl ? <Image source={{ uri: space.imageUrl }} style={s.image} accessibilityIgnoresInvertColors /> : null}
+      {space.imageUrl ? <Image source={{ uri: fullWidth(space.imageUrl) }} style={s.image} accessibilityIgnoresInvertColors /> : null}
       <View style={{ padding: 14, gap: 6 }}>
         <View style={s.row}>
           <Text style={s.title}>{space.name}</Text>

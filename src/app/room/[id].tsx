@@ -9,6 +9,7 @@ import type { Booking, Payment, Quote, Room } from '@/lib/types';
 import { useBrand, useSettings } from '@/lib/settings';
 import { colors } from '@/lib/theme';
 import { Button, notify, startCheckout, Stepper } from '@/components/ui';
+import { fit } from '@/lib/images';
 
 const MAX_NIGHTS = 30;
 
@@ -93,7 +94,7 @@ export default function RoomDetailScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} accessibilityLabel="Room photos">
           {[r.imageUrl, ...r.gallery.filter((g) => g !== r.imageUrl)].map((uri) => (
-            <Image key={uri} source={{ uri }} style={[s.hero, { width }]} accessibilityIgnoresInvertColors />
+            <Image key={uri} source={{ uri: fit(uri, width) }} style={[s.hero, { width }]} accessibilityIgnoresInvertColors />
           ))}
         </ScrollView>
         <View style={s.body}>
