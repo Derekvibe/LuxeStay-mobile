@@ -6,7 +6,7 @@ import { useCart } from '@/lib/cart';
 
 export default function TabsLayout() {
   const brand = useBrand();
-  const { settings } = useSettings();
+  const { settings, branch } = useSettings();
   const { count } = useCart();
   return (
     <Tabs
@@ -33,6 +33,15 @@ export default function TabsLayout() {
           tabBarLabel: 'Dining',
           tabBarBadge: count > 0 ? count : undefined,
           tabBarIcon: ({ color, size }) => <Ionicons name="restaurant-outline" color={color as string} size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="lounge"
+        options={{
+          title: 'Lounge',
+          // Hidden for locations with nothing to reserve.
+          href: branch?.hasLounge ? undefined : null,
+          tabBarIcon: ({ color, size }) => <Ionicons name="wine-outline" color={color as string} size={size} />,
         }}
       />
       <Tabs.Screen

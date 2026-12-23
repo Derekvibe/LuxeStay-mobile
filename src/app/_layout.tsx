@@ -43,6 +43,7 @@ function AppStack() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="room/[id]" options={{ title: 'Room details' }} />
+        <Stack.Screen name="lounge/[id]" options={{ title: 'Reserve' }} />
         <Stack.Screen name="pay/[reference]" options={{ title: 'Payment' }} />
         <Stack.Screen name="cart" options={{ title: 'Your order', presentation: 'modal' }} />
         <Stack.Screen name="login" options={{ title: 'Sign in', presentation: 'modal' }} />

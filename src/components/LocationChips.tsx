@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { useBrand, useSettings } from '@/lib/settings';
 import { useCurrentStay } from '@/lib/queries';
 import { colors } from '@/lib/theme';
+import { shortPlace } from '@/lib/place';
 
 /**
  * Location picker for guests. Hidden with a single location. A checked-in
@@ -34,7 +35,7 @@ export function LocationChips() {
           >
             <Text style={[s.text, active && { color: brand.onPrimary }]}>
               {b.name}
-              {b.city && b.city !== b.name ? `, ${b.city}` : ''}
+              {shortPlace(b) ? `, ${shortPlace(b)}` : ''}
             </Text>
           </Pressable>
         );

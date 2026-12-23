@@ -49,6 +49,12 @@ const STATUS: Record<string, [keyof typeof tones, string]> = {
   OUT_OF_SERVICE: ['bad', 'Out of service'],
   ON_THE_WAY: ['info', 'On the way'],
   DELIVERED: ['good', 'Delivered'],
+  // lounge reservations
+  REQUESTED: ['warn', 'Waiting for the hotel'],
+  SEATED: ['good', 'Seated'],
+  COMPLETED: ['neutral', 'Completed'],
+  NO_SHOW: ['bad', 'Missed'],
+  DECLINED: ['bad', 'Declined'],
 };
 
 export function statusStyle(status: string): Tone & { label: string } {

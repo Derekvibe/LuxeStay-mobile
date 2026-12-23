@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { router, Stack } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
-import { api, ApiRequestError, post } from '@/lib/api';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { api, ApiRequestError, formatMoney, post } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useBrand, useSettings } from '@/lib/settings';
 import { colors } from '@/lib/theme';
 import { formatDay } from '@/lib/dates';
-import type { BoardUnit, Booking, Duty, Order, OrderStatus, StaffMe } from '@/lib/types';
+import type { BoardUnit, Booking, Duty, Order, OrderStatus, Reservation, StaffMe } from '@/lib/types';
 import { DUTY_LABELS } from '@/lib/types';
 import { Button, Card, confirmAction, notify, StatusPill } from '@/components/ui';
 
@@ -17,15 +17,21 @@ import { Button, Card, confirmAction, notify, StatusPill } from '@/components/ui
  * checks the same rules on the server.
  */
 
-type Tab = 'orders' | 'desk' | 'rooms' | 'me';
+type Tab = 'orders' | 'lounge' | 'desk' | 'rooms' | 'me';
 const TABS: { key: Tab; label: string; duties: Duty[] }[] = [
   { key: 'orders', label: 'Orders', duties: ['ROOM_SERVICE', 'KITCHEN', 'RECEPTION'] },
+  { key: 'lounge', label: 'Lounge', duties: ['HOST', 'RECEPTION', 'ROOM_SERVICE'] },
   { key: 'desk', label: 'Front desk', duties: ['RECEPTION'] },
   { key: 'rooms', label: 'Rooms', duties: ['RECEPTION', 'HOUSEKEEPING'] },
   { key: 'me', label: 'Me', duties: [] },
 ];
 const CLAIMABLE: OrderStatus[] = ['RECEIVED', 'PREPARING', 'READY'];
 const hours = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`);
+/** Where an order goes: a hotel room or a lounge table. */
+const place = (o: Order) =>
+  o.destination === 'TABLE' && o.table
+    ? `${o.table.label ? `Table ${o.table.label}` : 'Table'} · ${o.table.spaceName}`
+    : `Room ${o.roomNumber ?? '—'}`;
 const errorText = (e: unknown) => (e instanceof ApiRequestError ? e.message : 'Check your connection and try again.');
 
 function useStaffAction() {
@@ -62,7 +68,7 @@ function OrdersTab({ me, onShift }: { me: StaffMe; onShift: boolean }) {
       const fresh = data.filter((o) => !seen.current!.has(o.id) && o.status === 'RECEIVED');
       if (fresh.length) {
         Vibration.vibrate([0, 300, 150, 300]);
-        setBanner(fresh.length === 1 ? `New order for room ${fresh[0].roomNumber ?? '—'}` : `${fresh.length} new orders`);
+        setBanner(fresh.length === 1 ? `New order · ${place(fresh[0])}` : `${fresh.length} new orders`);
       }
     }
     seen.current = new Set(data.map((o) => o.id));
@@ -90,7 +96,7 @@ function OrdersTab({ me, onShift }: { me: StaffMe; onShift: boolean }) {
       out.push({
         label: 'Cancel',
         variant: 'danger',
-        onPress: () => confirmAction(`Cancel order for room ${o.roomNumber ?? '—'}?`, 'The guest is told the kitchen couldn’t make it. This can’t be undone.', 'Cancel order', () => status(o, 'CANCELLED', 'Sorry, the kitchen could not prepare this order')),
+        onPress: () => confirmAction(`Cancel order for ${place(o)}?`, 'The guest is told the kitchen couldn’t make it. This can’t be undone.', 'Cancel order', () => status(o, 'CANCELLED', 'Sorry, the kitchen could not prepare this order')),
       });
     return out;
   };
@@ -115,7 +121,7 @@ function OrdersTab({ me, onShift }: { me: StaffMe; onShift: boolean }) {
       renderItem={({ item: o }) => (
         <Card style={[s.ticket, o.alert ? { borderColor: '#D97706', borderWidth: 2 } : null, o.mine ? { borderColor: brand.primary, borderWidth: 2 } : null]}>
           <View style={s.rowBetween}>
-            <Text style={s.room}>Room {o.roomNumber ?? '—'}</Text>
+            <Text style={s.room}>{place(o)}</Text>
             <StatusPill status={o.status} />
           </View>
           <Text style={s.small}>{o.guest?.name} · waiting {o.waitingMinutes ?? 0} min</Text>
@@ -133,6 +139,137 @@ function OrdersTab({ me, onShift }: { me: StaffMe; onShift: boolean }) {
           </View>
         </Card>
       )}
+    />
+  );
+}
+
+/* ---------------- Lounge ---------------- */
+
+const LOUNGE_VIEWS = [
+  { key: 'today', label: 'Today' },
+  { key: 'seated', label: 'Seated now' },
+] as const;
+
+function ReservationTicket({ r, host, onShift, now }: { r: Reservation; host: boolean; onShift: boolean; now: number }) {
+  const act = useStaffAction();
+  const [table, setTable] = useState(r.tableLabel ?? '');
+  const busy = act.isPending && act.variables?.path.includes(r.id);
+  const balance = r.bill?.balance ?? 0;
+  const money = (n: number) => formatMoney(n, r.currency);
+  const status = (to: string, extra: Record<string, unknown> = {}) =>
+    act.mutate({ path: `/reservations/${r.id}/status`, method: 'PATCH', body: { status: to, ...extra } });
+  const started = new Date(r.startsAt).getTime() <= now;
+  const activeOrders = (r.orders ?? []).filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)).length;
+
+  const seat = () => {
+    if (r.kind === 'TABLES' && !table.trim()) return notify('Which table?', 'Type the table number first.');
+    status('SEATED', r.kind === 'TABLES' ? { tableLabel: table.trim() } : {});
+  };
+  const takePayment = (method: 'CASH' | 'CARD' | 'TRANSFER') =>
+    confirmAction(`Take ${money(balance)} by ${method.toLowerCase()}?`, `${r.guestName} · ${r.reference}`, 'Record payment', () =>
+      act.mutate({ path: `/reservations/${r.id}/payments`, body: { amount: balance, method } }),
+    );
+
+  return (
+    <Card style={s.ticket}>
+      <View style={s.rowBetween}>
+        <Text style={s.room}>{r.tableLabel ? `Table ${r.tableLabel} · ` : ''}{r.guestName}</Text>
+        <StatusPill status={r.status} />
+      </View>
+      <Text style={s.small}>
+        {r.time}{r.endTime ? ` – ${r.endTime}` : ''} · {r.partySize} guest{r.partySize > 1 ? 's' : ''} · {r.space?.name ?? 'Lounge'} · {r.reference}
+      </Text>
+      {r.occasion ? <Text style={s.item}>{r.occasion}</Text> : null}
+      {r.notes ? <Text style={s.note}>“{r.notes}”</Text> : null}
+      {host && r.guestPhone ? <Text style={s.small}>Phone: {r.guestPhone}</Text> : null}
+      {host && r.status === 'SEATED' && (
+        <Text style={[s.small, balance > 0 ? { color: '#B45309', fontWeight: '700' } : null]}>
+          {balance > 0 ? `Bill to settle: ${money(balance)}` : 'Bill settled'}{activeOrders ? ` · ${activeOrders} order${activeOrders > 1 ? 's' : ''} still with the kitchen` : ''}
+        </Text>
+      )}
+      {r.status === 'REQUESTED' && <Text style={s.small}>Private hire request: a manager approves it on the dashboard.</Text>}
+      {host && (
+        <View style={s.actions}>
+          {r.status === 'CONFIRMED' && (
+            <>
+              {r.kind === 'TABLES' && (
+                <TextInput
+                  style={s.tableInput}
+                  value={table}
+                  onChangeText={setTable}
+                  placeholder="Table no."
+                  placeholderTextColor={colors.muted}
+                  maxLength={30}
+                  accessibilityLabel="Table number"
+                />
+              )}
+              <Button title="Seat" disabled={!onShift} loading={busy} onPress={seat} style={s.actionBtn} />
+              {started && (
+                <Button
+                  title="No-show"
+                  variant="outline"
+                  disabled={!onShift}
+                  onPress={() => confirmAction(`Mark ${r.guestName} as a no-show?`, 'Their table is freed for others.', 'No-show', () => status('NO_SHOW'))}
+                  style={s.actionBtn}
+                />
+              )}
+            </>
+          )}
+          {r.status === 'SEATED' && balance > 0 &&
+            (['CASH', 'CARD', 'TRANSFER'] as const).map((m) => (
+              <Button key={m} title={m === 'CASH' ? 'Paid cash' : m === 'CARD' ? 'Paid card' : 'Paid transfer'} variant="outline" disabled={!onShift} onPress={() => takePayment(m)} style={s.actionBtn} />
+            ))}
+          {r.status === 'SEATED' && (
+            <Button
+              title="Close bill"
+              disabled={!onShift || balance > 0 || activeOrders > 0}
+              loading={busy}
+              onPress={() => confirmAction(`Close ${r.guestName}’s bill?`, 'The party has left and the table is free again.', 'Close bill', () => status('COMPLETED'))}
+              style={s.actionBtn}
+            />
+          )}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+function LoungeTab({ me, onShift }: { me: StaffMe; onShift: boolean }) {
+  const brand = useBrand();
+  const duties = me.user.duties ?? [];
+  const host = duties.includes('HOST') || duties.includes('RECEPTION');
+  const [view, setView] = useState<(typeof LOUNGE_VIEWS)[number]['key']>(host ? 'today' : 'seated');
+  const { data, isLoading, refetch, isRefetching, dataUpdatedAt } = useQuery({
+    queryKey: ['staff', 'lounge', view],
+    queryFn: () => api<{ reservations: Reservation[] }>(`/api/staff/reservations?view=${view}&pageSize=100`).then((r) => r.reservations),
+    refetchInterval: 20_000,
+  });
+  const list = view === 'today' ? (data ?? []).filter((r) => !['CANCELLED', 'DECLINED'].includes(r.status)) : data ?? [];
+
+  return (
+    <FlatList
+      data={list}
+      keyExtractor={(r) => r.id}
+      contentContainerStyle={{ padding: 16, gap: 12 }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={<RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />}
+      ListHeaderComponent={
+        host ? (
+          <View style={s.segment}>
+            {LOUNGE_VIEWS.map((v) => (
+              <Pressable key={v.key} onPress={() => setView(v.key)} style={[s.segBtn, view === v.key && { backgroundColor: colors.card }]} accessibilityRole="tab" accessibilityState={{ selected: view === v.key }}>
+                <Text style={[s.segText, view === v.key && { color: colors.text }]}>{v.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : (
+          <Text style={s.small}>Parties seated in the lounge. Their food orders appear in Orders.</Text>
+        )
+      }
+      ListEmptyComponent={
+        isLoading ? <ActivityIndicator color={brand.primary} /> : <Text style={s.muted}>{view === 'seated' ? 'Nobody is seated right now.' : 'No reservations today.'}</Text>
+      }
+      renderItem={({ item }) => <ReservationTicket r={item} host={host} onShift={onShift} now={dataUpdatedAt} />}
     />
   );
 }
@@ -282,6 +419,7 @@ function MeTab({ me }: { me: StaffMe }) {
         <Text style={s.item}>On shift: {hours(t?.minutesWorked ?? 0)}</Text>
         {duties.includes('ROOM_SERVICE') && <Text style={s.item}>Orders delivered: {t?.ordersDelivered ?? 0}{t?.avgDeliveryMinutes != null ? ` (avg ${t.avgDeliveryMinutes} min)` : ''}</Text>}
         {duties.includes('KITCHEN') && <Text style={s.item}>Orders cooked: {t?.ordersPrepared ?? 0}</Text>}
+        {(duties.includes('HOST') || duties.includes('RECEPTION')) && <Text style={s.item}>Lounge parties seated: {t?.partiesSeated ?? 0}</Text>}
         {duties.includes('RECEPTION') && <Text style={s.item}>Check-ins / outs: {t?.checkIns ?? 0} / {t?.checkOuts ?? 0} · payments {t?.paymentsTaken ?? 0}</Text>}
         {duties.includes('HOUSEKEEPING') && <Text style={s.item}>Rooms cleaned: {t?.roomsCleaned ?? 0}</Text>}
       </Card>
@@ -338,7 +476,7 @@ export default function StaffScreen() {
           style={{ minHeight: 40, paddingHorizontal: 16 }}
         />
       </View>
-      {!onShift && <Text style={s.offShift}>Start your shift to take orders and update rooms.</Text>}
+      {!onShift && <Text style={s.offShift}>Start your shift to take orders, seat guests and update rooms.</Text>}
       <View style={[s.segment, { marginHorizontal: 16, marginTop: 12 }]} accessibilityRole="tablist">
         {tabs.map((t) => (
           <Pressable key={t.key} onPress={() => setTab(t.key)} style={[s.segBtn, current === t.key && { backgroundColor: colors.card }]} accessibilityRole="tab" accessibilityState={{ selected: current === t.key }}>
@@ -348,6 +486,7 @@ export default function StaffScreen() {
       </View>
       <View style={{ flex: 1 }}>
         {current === 'orders' && <OrdersTab me={me} onShift={onShift} />}
+        {current === 'lounge' && <LoungeTab me={me} onShift={onShift} />}
         {current === 'desk' && <DeskTab onShift={onShift} />}
         {current === 'rooms' && <RoomsTab onShift={onShift} housekeeping={duties.includes('HOUSEKEEPING')} />}
         {current === 'me' && <MeTab me={me} />}
@@ -377,4 +516,5 @@ const s = StyleSheet.create({
   actionBtn: { minHeight: 40, paddingHorizontal: 14, flexGrow: 1 },
   unit: { flex: 1, gap: 4, alignItems: 'flex-start' },
   unitNo: { fontSize: 22, fontWeight: '800', color: colors.text },
+  tableInput: { minHeight: 40, minWidth: 90, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10, fontSize: 15, color: colors.text, backgroundColor: colors.background },
 });

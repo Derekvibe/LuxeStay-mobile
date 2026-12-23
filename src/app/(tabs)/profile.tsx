@@ -33,6 +33,7 @@ export default function ProfileScreen() {
           {settings.phone ? <Text style={s.infoLine}>{settings.phone}</Text> : null}
           {settings.email ? <Text style={s.infoLine}>{settings.email}</Text> : null}
           {settings.address ? <Text style={s.infoLine}>{settings.address}</Text> : null}
+          {settings.location ? <Text style={s.infoLine}>{settings.location}</Text> : null}
           <Text style={s.infoLine}>Check-in from {settings.checkInTime} · Check-out by {settings.checkOutTime}</Text>
         </View>
       )}
