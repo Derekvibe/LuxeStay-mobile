@@ -11,6 +11,7 @@ import { useBrand, useSettings } from '@/lib/settings';
 import { useMyBookings, useMyReservations } from '@/lib/queries';
 import { Button, confirmAction, notify, startCheckout, StatusPill } from '@/components/ui';
 import { ReservationCard } from '@/components/ReservationCard';
+import { fullWidth } from '@/lib/images';
 
 const LIVE_RESERVATION = ['SEATED', 'PENDING_PAYMENT', 'REQUESTED', 'CONFIRMED'];
 
@@ -39,7 +40,7 @@ function BookingCard({ b }: { b: Booking }) {
 
   return (
     <View style={s.card}>
-      {b.room && <Image source={{ uri: b.room.imageUrl }} style={s.thumb} accessibilityIgnoresInvertColors />}
+      {b.room && <Image source={{ uri: fullWidth(b.room.imageUrl) }} style={s.thumb} accessibilityIgnoresInvertColors />}
       <View style={{ padding: 14, gap: 8 }}>
         <View style={s.row}>
           <Text style={s.title}>{b.room?.name}</Text>

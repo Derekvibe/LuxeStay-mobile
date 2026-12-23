@@ -9,6 +9,7 @@ import { useCart } from '@/lib/cart';
 import { useAuth } from '@/lib/auth';
 import { useMenu, useMyOrders, useOrderTargets } from '@/lib/queries';
 import { Button, confirmAction, notify, startCheckout, StatusPill } from '@/components/ui';
+import { fit } from '@/lib/images';
 
 const STEPS = ['RECEIVED', 'PREPARING', 'READY', 'ON_THE_WAY', 'DELIVERED'];
 
@@ -108,7 +109,7 @@ export default function DiningScreen() {
           const qty = lines.find((l) => l.item.id === item.id)?.quantity ?? 0;
           return (
             <View style={[s.item, !item.isAvailable && { opacity: 0.55 }]}>
-              {item.imageUrl ? <Image source={{ uri: item.imageUrl }} style={s.itemImg} accessibilityIgnoresInvertColors /> : <View style={s.itemImg} />}
+              {item.imageUrl ? <Image source={{ uri: fit(item.imageUrl, 72) }} style={s.itemImg} accessibilityIgnoresInvertColors /> : <View style={s.itemImg} />}
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={s.itemName}>{item.name}</Text>
                 {item.description ? <Text style={s.small} numberOfLines={2}>{item.description}</Text> : null}
