@@ -10,6 +10,7 @@ import { formatDay } from '@/lib/dates';
 import type { BoardUnit, Booking, Duty, Order, OrderStatus, Reservation, StaffMe } from '@/lib/types';
 import { DUTY_LABELS } from '@/lib/types';
 import { Button, Card, confirmAction, notify, StatusPill } from '@/components/ui';
+import { NotificationBell, NotificationSettings } from '@/components/NotificationBell';
 
 /**
  * Staff mode. Staff only ever see this screen: their shift, and the parts of
@@ -32,6 +33,11 @@ const place = (o: Order) =>
   o.destination === 'TABLE' && o.table
     ? `${o.table.label ? `Table ${o.table.label}` : 'Table'} · ${o.table.spaceName}`
     : `Room ${o.roomNumber ?? '—'}`;
+/** Which tab a notification opens (its link is a staff dashboard path). */
+const tabForLink = (link: string | null): Tab | null => {
+  const m = /^\/staff\/(orders|lounge|desk|rooms)\b/.exec(link ?? '');
+  return (m?.[1] as Tab | undefined) ?? null;
+};
 const errorText = (e: unknown) => (e instanceof ApiRequestError ? e.message : 'Check your connection and try again.');
 
 function useStaffAction() {
@@ -423,6 +429,7 @@ function MeTab({ me }: { me: StaffMe }) {
         {duties.includes('RECEPTION') && <Text style={s.item}>Check-ins / outs: {t?.checkIns ?? 0} / {t?.checkOuts ?? 0} · payments {t?.paymentsTaken ?? 0}</Text>}
         {duties.includes('HOUSEKEEPING') && <Text style={s.item}>Rooms cleaned: {t?.roomsCleaned ?? 0}</Text>}
       </Card>
+      <NotificationSettings email={me.user.email} />
       <Text style={s.muted}>Your full history is on the staff dashboard in a web browser.</Text>
       <Button title="Change password" variant="outline" onPress={() => router.push('/change-password')} />
       <Button title="Sign out" variant="outline" onPress={() => void logout().then(() => router.replace('/'))} />
@@ -465,7 +472,23 @@ export default function StaffScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: `${settings?.name ?? 'Hotel'} · ${me.branch.name}`, headerBackVisible: false, gestureEnabled: false }} />
+      <Stack.Screen
+        options={{
+          title: `${settings?.name ?? 'Hotel'} · ${me.branch.name}`,
+          headerBackVisible: false,
+          gestureEnabled: false,
+          headerRight: () => (
+            <NotificationBell
+              onShift={onShift}
+              ordersBuzzHere={current === 'orders'}
+              onOpen={(n) => {
+                const to = tabForLink(n.link);
+                if (to && tabs.some((t) => t.key === to)) setTab(to);
+              }}
+            />
+          ),
+        }}
+      />
       <View style={s.shiftBar}>
         <Text style={s.shiftText}>{onShift ? `On shift · ${hours(me.shift!.minutes)}` : 'Off shift'}</Text>
         <Button
