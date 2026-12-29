@@ -329,3 +329,23 @@ export interface Reservation {
   paymentState?: PaymentState;
   orders?: Order[];
 }
+
+/* ---------- notifications (staff) ---------- */
+
+export type NotificationCategory = 'bookings' | 'orders' | 'reservations' | 'alerts';
+
+export interface AppNotification {
+  id: string;
+  category: NotificationCategory;
+  kind: string;
+  title: string;
+  body: string;
+  /** Staff dashboard path, e.g. "/staff/orders" or "/staff/lounge/abc". */
+  link: string | null;
+  entity: string | null;
+  entityId: string | null;
+  read: boolean;
+  createdAt: string;
+}
+
+export type NotificationPrefs = Record<NotificationCategory, { email: boolean; inApp: boolean }>;

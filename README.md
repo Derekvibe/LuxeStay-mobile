@@ -12,6 +12,7 @@ When a **staff** account signs in, the app switches to **staff mode**:
 - lounge reservations
 - front desk
 - the room board
+- the notification bell
 
 Which of these they see depends on their duties. Like the website, it's white-label: everything except the store listing (name, icon, bundle id) comes from the API at runtime.
 
@@ -113,7 +114,9 @@ Icons and splash images are in `assets/`. Replace them for each hotel.
 | **Lounge** | Lounge host, front desk, room service | Hosts and the front desk see **Today** and **Seated now**. They can type a table number and *Seat*, mark a *No-show* after the start time, record the bill as *Paid cash / card / transfer*, and *Close bill* once everything is delivered and paid. Waiters see seated parties only |
 | **Front desk** | Front desk | Arrivals, in-house, departures; check-in (picks a clean free room) and check-out |
 | **Rooms** | Front desk, housekeeping | Room board; *Mark clean* / *Mark dirty* |
-| **Me** | Everyone | Today's numbers (time on shift, orders, check-ins, lounge parties seated), change password, sign out |
+| **Me** | Everyone | Today's numbers (time on shift, orders, check-ins, lounge parties seated), **notification settings** (app / email per category), change password, sign out |
+
+**The bell** (top right of the header) shows the same notifications as the web staff dashboard's bell: new orders, bookings, reservations and alerts for the person's duties while they're on shift. It checks every 30 seconds while the app is open and vibrates when the count goes up during a shift. On the Orders tab, which already buzzes for new orders, it vibrates for everything else (new bookings, reservations, alerts) but not again for the orders. Tapping a notification marks it read and opens the matching tab. Code: `src/components/NotificationBell.tsx`. It only works while the app is open; alerts on a locked phone need push notifications (not built).
 
 Every action needs **Start shift**. Approving private hire, walk-ins, phone bookings, adding table orders and other less common tasks are on the web staff dashboard and console.
 
@@ -130,7 +133,8 @@ mobile/
    │  ├─ room/[id].tsx · lounge/[id].tsx · pay/[reference].tsx
    │  └─ cart.tsx · login.tsx · change-password.tsx · staff.tsx
    ├─ components/             ui.tsx (Button, Stepper, StatusPill, Card, notify, confirmAction,
-   │                          startCheckout), LocationChips, ReservationCard
+   │                          startCheckout), LocationChips, ReservationCard,
+   │                          NotificationBell (staff bell + notification settings)
    └─ lib/
       ├─ api.ts               fetch wrapper: access token in memory, refresh token in SecureStore,
       │                       refresh on 401, money formatting
